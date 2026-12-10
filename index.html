@@ -3,8 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b3d26">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="ちゃいポ33">
 <title>ちゃいポーカー33</title>
-<meta name="description" content="ちゃいポーカー（OFCパイナップル）のオンライン対戦。ランダム対戦・ルームコードで友達対戦・1台で遊ぶモード。">
+<meta name="description" content="ちゃいポーカー（OFCパイナップル）のオンライン対戦。ランダム対戦・ルームコードで友達対戦・CPU対戦・1台で遊ぶモード。">
 <style>
 /* VOICE: 夜のカードテーブル。落ち着いた緑のフェルトに金の縁取り
    IDEA: ポーカー卓そのもの。画面の主役は自分の3段ボード
@@ -124,6 +132,16 @@ p.warn{margin:8px 0}
 .bub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;color:#14251b;font-weight:900;font-size:15px;padding:5px 12px;border-radius:14px;white-space:nowrap;z-index:6;box-shadow:0 6px 16px rgba(0,0,0,.4)}
 @keyframes bubpop{0%{transform:translate(-50%,-50%) scale(.3);opacity:0}70%{transform:translate(-50%,-50%) scale(1.12)}100%{transform:translate(-50%,-50%) scale(1);opacity:1}}
 .bub.pop{animation:bubpop .35s ease-out}
+.toasts{position:fixed;left:50%;top:max(12px,env(safe-area-inset-top));transform:translateX(-50%);z-index:20;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:max-content;max-width:94vw}
+.toast{background:#fff;color:#14251b;font-weight:900;font-size:17px;padding:9px 18px;border-radius:99px;box-shadow:0 8px 22px rgba(0,0,0,.45);white-space:nowrap;display:flex;align-items:center;gap:10px}
+.toast b{font-size:12px;color:#fff;background:#0d4a30;border-radius:99px;padding:3px 9px;font-weight:700}
+@keyframes toastin{0%{transform:translateY(-14px) scale(.6);opacity:0}70%{transform:translateY(0) scale(1.08)}100%{transform:none;opacity:1}}
+.toast.pop{animation:toastin .35s ease-out}
+.hintbar{margin:0 0 8px}
+.hintbox{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:rgba(242,193,78,.12);border:1px solid var(--gold);border-radius:12px;padding:8px 10px;margin:0 0 8px;font-size:14px}
+.hintbox>b{color:var(--gold)}.hintbox .sep{color:var(--mut);margin:0 4px}
+.ht{display:inline-block;background:#fff;border-radius:5px;padding:0 5px;font-weight:900;line-height:1.5}.ht.c0{color:#161616}.ht.c1{color:#d3242f}.ht.c2{color:#1b64d1}.ht.c3{color:#15833a}.ht.jk{color:#7c3aed}
+.inst summary{cursor:pointer;font-weight:700}
 .stamps{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:0 0 8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}.stamps::-webkit-scrollbar{display:none}.stamps>*{flex:none}
 .stb.on{border-color:var(--gold);color:var(--gold)}
 .stamp{background:#f3f1e8;color:#14251b;border:0;border-radius:99px;padding:7px 12px;font-weight:700;font-size:14px;min-height:36px}
@@ -197,9 +215,11 @@ function royalty(line,e){
   if(c===8&&e[1]===14)return 25;return({4:2,5:4,6:6,7:10,8:15})[c]||0;
 }
 // ジョーカー：その段に無い任意のカードとして、取りうる役の候補をすべて出す
+let CM=null;
 function cands(cards){
   const js=cards.filter(isJ).length,base=cards.filter(c=>!isJ(c));
   if(!js)return[evalHand(base)];
+  if(CM){const k=cards.slice().sort((a,b)=>a-b).join(',');let m=CM.get(k);if(!m){CM=null;try{m=cands(cards)}finally{CM=CM||new Map()}CM.set(k,m)}return m}
   const free=[];for(let c=0;c<52;c++)if(!base.includes(c))free.push(c);
   const out=[];
   if(js===1)for(const a of free)out.push(evalHand([...base,a]));
@@ -281,11 +301,11 @@ const STAMPS=['草','GG','俺ならひける','ファンタジー！！','ここ
 const UI={mode:null,scr:'home',code:'',sel:[],tmp:{top:[],mid:[],bot:[]},tkey:'',rev:false,ov:null,sort:'rank',quit:false,err:'',busy:false,loading:false,db:'wait',conn:true,
   pending:false,here:{},presOK:false,gone:{},srvOff:0,mm:null,bub:{},emoSeen:{},cdUntil:0,stOpen:false,mute:ls.get('cp_mute')==='1',dragging:false,justDragged:false,
   name:ls.get('cp_name')||'',joinCode:'',
-  setup:{n:2,names:['プレイヤー1','プレイヤー2','プレイヤー3'],rate:10,start:1000,prog:false,refl:true,jk:0,tm:true}};
+  hint:null,setup:{cpuN:1,cpuLv:'strong',hintOn:true,n:2,names:['プレイヤー1','プレイヤー2','プレイヤー3'],rate:10,start:1000,prog:false,refl:true,jk:0,tm:true}};
 const online=()=>UI.mode==='online';
 const now=()=>Date.now()+(UI.srvOff||0);
 const isHost=()=>!online()||(G&&G.host===ME);
-function mySeat(){if(!G||!G.players)return -1;return G.players.findIndex(p=>p.id===ME)}
+function mySeat(){if(G&&G.cpu)return 0;if(!G||!G.players)return -1;return G.players.findIndex(p=>p.id===ME)}
 const R=p=>FB.D.ref(FB.db,p);
 const myName=()=>(UI.name||'').trim().slice(0,10)||'ゲスト';
 function needName(){if(!UI.name.trim()){UI.err='名前を入力してください';render();return false}return true}
@@ -317,7 +337,7 @@ function mutate(fn){
 }
 function syncTurn(){
   const k=G&&G.phase==='hand'&&G.hand&&G.hand.cur?G.handNo+'-'+G.hand.qi:'';
-  if(k!==UI.tkey){if(UI.tkey)setTimeout(()=>{UI.note=''},4000);UI.tkey=k;UI.tmp={top:[],mid:[],bot:[]};UI.sel=[];UI.rev=false}
+  if(k!==UI.tkey){if(UI.tkey)setTimeout(()=>{UI.note=''},4000);UI.tkey=k;UI.tmp={top:[],mid:[],bot:[]};UI.sel=[];UI.rev=false;UI.hint=null}
 }
 function setPres(){
   if(!online()||!UI.code||!ME||!FB)return;
@@ -524,7 +544,7 @@ function begin(){
   if(h.qi>=h.q.length){finish();return}
   const a=h.q[h.qi],cnt=a.st===0?h.fl[a.p]:(a.st===1?5:3);
   h.cur={p:a.p,st:a.st,n:cnt,hand:h.deck.splice(0,cnt)};
-  if(G.set.tm!==false){h.cur.lim=a.st===0?60:30;h.cur.ext=0;h.cur.dl=online()?now()+h.cur.lim*1000:0}
+  if(G.set.tm!==false){h.cur.lim=a.st===0?60:30;h.cur.ext=0;h.cur.dl=online()?now()+h.cur.lim*1000:(G.cpu&&!G.cpu[a.p]?Date.now()+h.cur.lim*1000:0)}
 }
 function useTB(p){const c=G.hand.cur;G.tb=G.tb||G.set.names.map(()=>3);G.tb[p]--;c.dl+=30000;c.ext=(c.ext||0)+1}
 // 時間切れ：残りのカードを下段から順に自動配置
@@ -611,6 +631,111 @@ function finish(){
   G.hist.push({no:G.handNo,pts,chg});
   G.dealer=(G.dealer+1)%n;G.phase='show';G.showAt=online()?now():0;
 }
+
+// ---- CPU対戦 ----
+// CPUは自分の盤面・手札・捨て札と、相手の見えている盤面だけを使って判断する（山札の順番は見ない）
+function cpuUnseen(p){
+  const h=G.hand,known=new Set([...h.cur.hand,...h.disc[p]]);
+  h.boards.forEach((b,i)=>{if(i===p||!h.fl[i])ROWS.forEach(r=>b[r].forEach(x=>known.add(x)))});
+  const all=[...Array(52+(+G.set.jk||0)).keys()];
+  return all.filter(x=>!known.has(x));
+}
+function cpuVal(b,inFL){
+  const a=analyze(b);if(a.foul)return -9;
+  const e=a.ev;let v=a.royT+0.25*e.bot[0]+0.3*e.mid[0];
+  v+=e.top[0]===3?1.5:e.top[0]===1?(e.top[1]-2)/12:(e.top[1]-2)/40;
+  if(flNext(a,inFL,G.set))v+=inFL?8:10;
+  return v;
+}
+function pickRand(arr,n){const a=arr.slice();for(let i=0;i<n&&i<a.length;i++){const j=i+rnd(a.length-i);[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,n)}
+// 残りの空きを、引けそうなカードで何通りか埋めてみて平均の点数を見る
+function cpuRoll(b,unseen,F,iters,K,swaps){
+  const slots=[];ROWS.forEach(r=>{for(let i=b[r].length;i<CAP[r];i++)slots.push(r)});
+  const S=slots.length;if(!S)return cpuVal(b,false);
+  const D=Math.min(unseen.length,S+F);let tot=0;
+  for(let n=0;n<iters;n++){
+    const draw=pickRand(unseen,D);let best=-99;
+    for(let k=0;k<K;k++){
+      const perm=pickRand(draw,D);
+      const fill=()=>{const f={top:[...b.top],mid:[...b.mid],bot:[...b.bot]};slots.forEach((r,i)=>f[r].push(perm[i]));return f};
+      let v=cpuVal(fill(),false);
+      for(let s=0;s<swaps;s++){
+        const i=rnd(S),j=rnd(D);if(i===j)continue;
+        [perm[i],perm[j]]=[perm[j],perm[i]];
+        const v2=cpuVal(fill(),false);
+        if(v2>=v)v=v2;else[perm[i],perm[j]]=[perm[j],perm[i]];
+      }
+      if(v>best)best=v;
+    }
+    tot+=best;
+  }
+  return tot/iters;
+}
+function cpuCands(p){
+  const c=G.hand.cur,b=G.hand.boards[p],n=need(c),out=[],seen=new Set();
+  const subsets=c.st===1?[c.hand.slice()]:[[c.hand[0],c.hand[1]],[c.hand[0],c.hand[2]],[c.hand[1],c.hand[2]]];
+  subsets.forEach(sub=>{
+    const rec=(i,t)=>{
+      if(i===sub.length){const k=ROWS.map(r=>t[r].slice().sort((x,y)=>x-y).join('.')).join('|');if(!seen.has(k)){seen.add(k);out.push({top:[...t.top],mid:[...t.mid],bot:[...t.bot]})}return}
+      ROWS.forEach(r=>{if(b[r].length+t[r].length<CAP[r]){t[r].push(sub[i]);rec(i+1,t);t[r].pop()}});
+    };
+    rec(0,{top:[],mid:[],bot:[]});
+  });
+  return out.filter(t=>ROWS.reduce((s,r)=>s+t[r].length,0)===n);
+}
+function combos(a,k){const out=[],cur=[];const rec=s=>{if(cur.length===k){out.push(cur.slice());return}for(let i=s;i<=a.length-(k-cur.length);i++){cur.push(a[i]);rec(i+1);cur.pop()}};rec(0);return out}
+// ファンタジー：13枚をまとめて並べる（下段の候補→中段の候補→上段の順に絞り込む）
+function cpuFL(p,strong){
+  const hand=G.hand.cur.hand,B=strong?14:5,M=strong?10:4;
+  const bots=combos(hand,5).map(c=>({c,e:bestUnder(c,null)})).sort((x,y)=>cmp(y.e,x.e)).slice(0,B);
+  let best=null,bv=-1e9;
+  bots.forEach(bo=>{
+    const rest=hand.filter(x=>!bo.c.includes(x));
+    const mids=combos(rest,5).map(c=>({c,e:bestUnder(c,bo.e)})).filter(m=>m.e).sort((x,y)=>cmp(y.e,x.e)).slice(0,M);
+    mids.forEach(mi=>{
+      const rest2=rest.filter(x=>!mi.c.includes(x));
+      combos(rest2,3).forEach(tc=>{
+        const b={top:tc,mid:mi.c,bot:bo.c},v=cpuVal(b,true);
+        if(v>bv){bv=v;best=b}
+      });
+    });
+  });
+  if(!best){const s=byRank(hand);best={bot:s.slice(0,5),mid:s.slice(5,10),top:s.slice(10,13)}}
+  return best;
+}
+function cpuMove(p,boost){
+  boost=boost||1;
+  const strong=G.cpuLv!=='easy',c=G.hand.cur;
+  CM=new Map();
+  try{
+    if(c.st===0)return cpuFL(p,strong);
+    const b=G.hand.boards[p],unseen=cpuUnseen(p),F=5-c.st,cands=cpuCands(p);
+    const jk=+G.set.jk>0;
+    const iters=Math.round((strong?(c.st===1?(jk?4:9):(jk?12:30)):2)*boost),K=strong?2:1,sw=strong?6:0;
+    const scored=cands.map(t=>{const nb={top:[...b.top,...t.top],mid:[...b.mid,...t.mid],bot:[...b.bot,...t.bot]};return{t,v:cpuRoll(nb,unseen,F,iters,K,sw)+(strong?0:Math.random()*1.5)}});
+    scored.sort((x,y)=>y.v-x.v);
+    return(strong?scored[0]:scored[rnd(Math.min(3,scored.length))]).t;
+  }finally{CM=null}
+}
+function cpuStep(){
+  if(!G||!G.cpu||G.phase!=='hand'||!G.hand.cur)return;
+  const c=G.hand.cur,key=UI.tkey;
+  if(!G.cpu[c.p]||UI.cpuK===key)return;
+  UI.cpuK=key;
+  setTimeout(()=>{
+    if(!G||!G.cpu||UI.tkey!==key)return;
+    const t=cpuMove(c.p);
+    applyTurn(c.p,t);syncTurn();saveLocal();render();
+  },550+rnd(500));
+}
+function startCpu(){
+  const u=UI.setup,n=+u.cpuN||1,lv=u.cpuLv||'strong';
+  const names=[myName()==='ゲスト'?'あなた':myName()];
+  for(let i=1;i<=n;i++)names.push('CPU'+(n>1?i:''));
+  G={cpu:[false,...Array(n).fill(true)],cpuLv:lv,hintOn:u.hintOn!==false};UI.mode='local';
+  setupGame(names,setFromUI());
+  syncTurn();saveLocal();
+}
 // ---- 表示 ----
 const card=(x,cls='',at='')=>isJ(x)?`<div class="card jk ${cls}" ${at}><span class="r">JK</span><span class="u">★</span></div>`:`<div class="card ${cls}" ${at}><span class="r c${cs(x)}">${rs(cr(x))}</span><span class="u c${cs(x)}">${SU[cs(x)]}</span></div>`;
 const byRank=a=>a.slice().sort((x,y)=>cr(y)-cr(x)||cs(x)-cs(y));
@@ -623,7 +748,7 @@ function head(){
 }
 function strip(){
   const h=G.hand,cur=h&&h.cur,dl=h?h.dealer:G.dealer,me=online()?mySeat():-1;
-  return`<div class="strip">${G.set.names.map((_,i)=>`<div class="pl ${cur&&cur.p===i?'on':''}">${(()=>{const id=online()&&G.players&&G.players[i]?G.players[i].id:null,b=id&&UI.bub[id];if(!b||Date.now()-b.at>3000)return'';return`<span class="bub ${Date.now()-b.at<400?'pop':''}">${esc(b.s)}</span>`})()}<span class="nm">${online()?`<i class="dot ${UI.here[G.players[i].id]?'on':''}"></i>`:''}${i===dl?'<i class="d">D</i>':''}${nm(i)}${i===me?'（あなた）':''}</span><b>${fmt(G.chips[i])}</b>${G.set.tm!==false&&G.tb?`<small class="tcs">TC ${G.tb[i]}</small>`:''}</div>`).join('')}</div>`+stampBar();
+  return`<div class="strip">${G.set.names.map((_,i)=>`<div class="pl ${cur&&cur.p===i?'on':''}">${(()=>{const id=online()&&G.players&&G.players[i]?G.players[i].id:null,b=id===ME&&UI.bub[id];if(!b||Date.now()-b.at>3000)return'';return`<span class="bub ${Date.now()-b.at<400?'pop':''}">${esc(b.s)}</span>`})()}<span class="nm">${online()?`<i class="dot ${UI.here[G.players[i].id]?'on':''}"></i>`:''}${i===dl?'<i class="d">D</i>':''}${nm(i)}${i===me?'（あなた）':''}</span><b>${fmt(G.chips[i])}</b>${G.set.tm!==false&&G.tb?`<small class="tcs">TC ${G.tb[i]}</small>`:''}</div>`).join('')}</div>`+stampBar();
 }
 function settingsForm(){
   const u=UI.setup;
@@ -649,7 +774,32 @@ function homeV(){
   <div class="choice"><button class="big alt" data-act="scr" data-arg="create" ${dis}>ルームを作る</button><button class="big alt" data-act="scr" data-arg="join" ${dis}>コードで参加</button></div>
   ${last&&ok?`<button class="mbtn" data-act="rejoin">前回のゲームに戻る</button>`:''}
   </section>
-  <section class="panel"><h3>1台で遊ぶ</h3><p class="note">スマホ1台を順番に回して遊ぶモードです。通信は不要です。</p>${ls.get(KEY)?'<button class="mbtn" data-act="resume">続きから遊ぶ</button>':''}<button class="mbtn" data-act="scr" data-arg="local">新しく始める</button></section>`;
+  <section class="panel"><h3>CPUと対戦</h3><p class="note">1人でいつでも遊べます。通信は不要で、おすすめの置き方を見られるヒント付きです。</p>${ls.get(KEY)?'<button class="mbtn" data-act="resume">続きから遊ぶ</button>':''}<button class="big" data-act="scr" data-arg="cpu" style="width:100%">CPUと対戦する</button></section>
+  ${installTip()}
+  <section class="panel"><h3>1台で遊ぶ</h3><p class="note">スマホ1台を順番に回して遊ぶモードです。通信は不要です。</p><button class="mbtn" data-act="scr" data-arg="local">新しく始める</button></section>`;
+}
+function cpuV(){
+  const u=UI.setup;
+  return`<section class="panel"><h2>CPUと対戦</h2>
+  <span class="lbl">CPUの人数</span><div class="seg">${[1,2].map(k=>`<button class="${+u.cpuN===k?'on':''}" data-act="cpuN" data-arg="${k}">${k}人（${k+1}人戦）</button>`).join('')}</div>
+  <span class="lbl">CPUの強さ</span><div class="seg"><button class="${u.cpuLv==='easy'?'on':''}" data-act="cpuLv" data-arg="easy">よわい</button><button class="${u.cpuLv!=='easy'?'on':''}" data-act="cpuLv" data-arg="strong">つよい</button></div>
+  <p class="note">${u.cpuLv==='easy'?'ルールを覚えたい人向け。ときどき甘い置き方をします':'ファウルを避けつつ、ロイヤリティとファンタジーを狙ってきます'}</p>
+  <span class="lbl">おすすめ表示（ヒント）</span><div class="seg"><button class="${u.hintOn!==false?'on':''}" data-act="hintOn" data-arg="1">オン</button><button class="${u.hintOn===false?'on':''}" data-act="hintOn" data-arg="0">オフ</button></div>
+  <p class="note">残りのカードの出方を何百通りもシミュレーションして、期待できる点数が一番高い置き方を表示します</p>
+  ${settingsForm()}<div class="acts"><button class="ghost" data-act="scr" data-arg="home">戻る</button><button class="big" data-act="startCpu">ゲーム開始</button></div></section>`;
+}
+const cardTxt=x=>isJ(x)?'<span class="ht jk">JK</span>':`<span class="ht c${cs(x)}">${rs(cr(x))}${SU[cs(x)]}</span>`;
+function hintV(){
+  const hn=UI.hint;
+  if(!hn)return`<div class="hintbar"><button class="mini" data-act="hint">おすすめを見る</button></div>`;
+  if(hn==='busy')return`<div class="hintbar"><span class="note">おすすめを計算中…</span></div>`;
+  const c=G.hand.cur,used=ROWS.flatMap(r=>hn[r]),disc=c.hand.filter(x=>!used.includes(x));
+  return`<div class="hintbox"><b>おすすめ</b><div>${ROWS.filter(r=>hn[r].length).map(r=>`${RS[r]}段：${hn[r].map(cardTxt).join(' ')}`).join('<span class="sep">／</span>')}${disc.length?`<span class="sep">／</span>捨て：${disc.map(cardTxt).join(' ')}`:''}</div><button class="mini" data-act="hintApply">この通りに置く</button></div>`;
+}
+function installTip(){
+  let sa=false;try{sa=matchMedia('(display-mode: standalone)').matches||navigator.standalone}catch(e){}
+  if(sa)return'';
+  return`<details class="panel inst"><summary>ホーム画面に追加してアプリのように遊ぶ</summary><p class="note">iPhone：Safariで開き、下の共有ボタン →「ホーム画面に追加」</p><p class="note">Android：Chromeで開き、右上の︙ →「ホーム画面に追加」（または「アプリをインストール」）</p><p class="note">追加したアイコンから開くと、全画面で遊べます。</p></details>`;
 }
 function createV(){
   return`<section class="panel"><h2>ルームを作る</h2>${settingsForm()}<div class="acts"><button class="ghost" data-act="scr" data-arg="home">戻る</button><button class="big" data-act="create" ${UI.busy?'disabled':''}>${UI.busy?'作成中…':'ルームを作成'}</button></div></section>`;
@@ -705,8 +855,9 @@ function boardRows(p,live){
 function discV(p){const d=G.hand.disc[p];return d.length?`<details class="disc"><summary>自分の捨て札（${d.length}枚）</summary><div class="rc">${d.map(x=>card(x,'sm')).join('')}</div></details>`:''}
 function playV(){
   const h=G.hand,c=h.cur,p=c.p,left=need(c)-tcount(),rem=remaining();
-  let o=strip()+`<div class="turn"><b>${online()?'あなたの番':nm(p)}</b><span>${stLabel(c)}</span></div>`+timerHTML(true);
+  let o=strip()+`<div class="turn"><b>${online()||G.cpu?'あなたの番':nm(p)}</b><span>${stLabel(c)}</span></div>`+timerHTML(true);
   o+=`<div class="opps">${G.set.names.map((_,i)=>i===p?'':oppBoard(i,false)).join('')}</div>`;
+  if(G.cpu&&G.hintOn!==false)o+=hintV();
   const B=boardRows(p,true);o+=B.o;
   const tail=left===0&&rem.length?`（残り${rem.length}枚は捨て札）`:'';
   o+=`<div class="handbox"><div class="hh"><span>${left>0?`あと <b>${left}</b> 枚配置`:'配置完了'}${tail}</span><button class="mini" data-act="sort">${UI.sort==='rank'?'スート順に':'数字順に'}</button></div>
@@ -718,7 +869,7 @@ function playV(){
 }
 function waitV(){
   const h=G.hand,c=h.cur,me=mySeat();
-  let o=strip()+`<div class="turn wait"><b>${nm(c.p)} さんが配置中</b><span>${stLabel(c)}</span></div>`+timerHTML(false);
+  let o=strip()+`<div class="turn wait"><b>${G.cpu?nm(c.p)+' が考え中…':nm(c.p)+' さんが配置中'}</b><span>${stLabel(c)}</span></div>`+timerHTML(false);
   o+=`<div class="opps">${G.set.names.map((_,i)=>i===me?'':oppBoard(i,false)).join('')}</div>`;
   if(me>=0){o+=`<p class="note">あなたの盤面</p>`+boardRows(me,false).o+discV(me)}
   return o;
@@ -777,6 +928,7 @@ function menuV(){
   return`<h3>メニュー<button class="mini" data-act="close">閉じる</button></h3>
   ${inGame?'<button class="mbtn" data-act="settle">ゲームを終えて結果を見る</button>':''}
   <button class="mbtn danger" data-act="quit">${UI.quit?'もう一度タップで退出':(online()?'このゲームから退出する':'ゲームをやめてトップへ')}</button>
+  ${G.cpu?`<button class="mbtn" data-act="hintTog">おすすめ表示：${G.hintOn!==false?'オン（タップでオフ）':'オフ（タップでオン）'}</button>`:''}
   ${online()?`<button class="mbtn" data-act="mute">${UI.mute?'相手のスタンプを表示する':'相手のスタンプを表示しない'}</button>`:''}
   ${online()?'<p class="note">退出しても、トップの「前回のゲームに戻る」から復帰できます。抜けている間の手番は自動で配置されます。</p>':''}`;
 }
@@ -785,16 +937,22 @@ function render(){
   let o=head();
   if(UI.loading)o+='<section class="panel"><p>接続しています…</p></section>';
   else if(!G&&UI.mm)o+=searchV();
-  else if(!G){o+=({create:createV,join:joinV,local:localV}[UI.scr]||homeV)()}
+  else if(!G){o+=({create:createV,join:joinV,local:localV,cpu:cpuV}[UI.scr]||homeV)()}
   else if(G.phase==='lobby')o+=lobbyV();
   else if(G.phase==='hand'){
     const c=G.hand.cur;
     if(online())o+=c.p===mySeat()?playV():waitV();
+    else if(G.cpu)o+=c.p===0?playV():waitV();
     else o+=UI.rev?playV():passV();
   }
   else if(G.phase==='show')o+=showV();
   else o+=settleV();
   if(UI.ov){const f={rules:rulesV,score:scoreV,menu:menuV}[UI.ov];if(f&&(UI.ov==='rules'||(G&&(UI.ov==='menu'||(G.set&&G.set.names)))))o+=`<div class="ovb" data-act="close"><div class="ovp" data-act="noop">${f()}</div></div>`}
+  if(online()&&G&&G.players){
+    const ts=Object.keys(UI.bub).filter(id=>id!==ME&&Date.now()-UI.bub[id].at<3000).map(id=>{const b=UI.bub[id],p=G.players.find(x=>x.id===id);
+      return`<div class="toast ${Date.now()-b.at<400?'pop':''}"><b>${esc(p?p.name:'相手')}</b>${esc(b.s)}</div>`});
+    if(ts.length)o+=`<div class="toasts">${ts.join('')}</div>`;
+  }
   document.getElementById('app').innerHTML=o;
 }
 
@@ -811,6 +969,13 @@ document.addEventListener('click',e=>{
     case'jk':UI.setup.jk=+g;break;
     case'tm':UI.setup.tm=g==='1';break;
     case'qm':quickMatch(+g);break;
+    case'cpuN':UI.setup.cpuN=+g;break;
+    case'cpuLv':UI.setup.cpuLv=g;break;
+    case'startCpu':startCpu();scrollTo(0,0);break;
+    case'hint':if(G&&G.cpu&&G.phase==='hand'&&!UI.hint){UI.hint='busy';const k=UI.tkey;setTimeout(()=>{if(UI.tkey!==k||!G)return;const lv=G.cpuLv;G.cpuLv='strong';try{UI.hint=cpuMove(0,2)}finally{G.cpuLv=lv}render()},40)}break;
+    case'hintOn':UI.setup.hintOn=g==='1';break;
+    case'hintTog':if(G&&G.cpu){G.hintOn=G.hintOn===false;UI.hint=null;saveLocal()}break;
+    case'hintApply':if(UI.hint&&UI.hint!=='busy'){UI.tmp={top:[...UI.hint.top],mid:[...UI.hint.mid],bot:[...UI.hint.bot]};UI.sel=[]}break;
     case'stog':UI.stOpen=!UI.stOpen;break;
     case'stamp':sendStamp(+g);return;
     case'mute':UI.mute=!UI.mute;ls.set('cp_mute',UI.mute?'1':'0');if(UI.mute)Object.keys(UI.bub).forEach(k=>{if(k!==ME)delete UI.bub[k]});break;
@@ -889,7 +1054,8 @@ setInterval(()=>{
     const c=G.hand.cur,t=tLeft();
     const el=document.querySelector('.tmr');
     if(el&&t!=null){const tot=c.lim+30*(c.ext||0),sec=Math.max(0,Math.ceil(t));el.classList.toggle('low',sec<=10);el.querySelector('.tt').textContent=sec+'秒';el.querySelector('.tbar i').style.width=Math.max(0,Math.min(100,t/tot*100))+'%'}
-    const mine=online()?c.p===mySeat():UI.rev;
+    if(!online()&&G.cpu)cpuStep();
+    const mine=online()?c.p===mySeat():(G.cpu?c.p===0:UI.rev);
     if(mine&&t!=null&&t<=0&&!UI.pending&&!UI.dragging&&UI.autoK!==UI.tkey){UI.autoK=UI.tkey;autoFinish()}
     else if(online()&&!mine&&mySeat()>=0){
       const pid=(G.players[c.p]||{}).id;let gone=false;
